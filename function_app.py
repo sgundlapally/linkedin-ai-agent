@@ -46,12 +46,44 @@ def approve_post(req: func.HttpRequest) -> func.HttpResponse:
     post = get_pending_post(post_id)
     if not post:
         return func.HttpResponse("Post not found or already actioned.", status_code=404)
-    if action == "approve":
+    if action == "confirm":
         from shared.linkedin_client import publish_post
         publish_post(post)
         clear_pending_post(post_id)
-        send_whatsapp_message(f"Post published to LinkedIn!")
-        return func.HttpResponse("Post published!", status_code=200)
+        send_whatsapp_message("Post published to LinkedIn!")
+        return func.HttpResponse("<html><body style='font-family:sans-serif;text-align:center;padding:40px'><h2>Post published to LinkedIn!</h2><p>Check your LinkedIn profile.</p></body></html>", mimetype="text/html", status_code=200)
+
+    if action == "approve":
+        base_url = os.environ["FUNCTION_BASE_URL"]
+        confirm_url = f"{base_url}/api/approve_post?post_id={post_id}&action=confirm"
+        html = f"""<html><body style='font-family:sans-serif;max-width:600px;margin:40px auto;padding:20px;text-align:center'>
+        <h2>Ready to post to LinkedIn?</h2>
+        <p style='font-size:14px;color:#666;margin:20px 0'>{post[:300]}...</p>
+        <a href='{confirm_url}' style='display:inline-block;padding:14px 28px;background:#0077b5;color:white;text-decoration:none;border-radius:6px;font-size:16px;margin-top:10px'>
+        Yes, publish this post
+        </a>
+        </body></html>"""
+        return func.HttpResponse(html, mimetype="text/html", status_code=200)
+
+    if action == "approve_old":
+        try:
+            from shared.carousel import generate_slide_content, create_carousel_pdf, publish_carousel
+            api_key = os.environ["ANTHROPIC_API_KEY"]
+            access_token = os.environ["LINKEDIN_ACCESS_TOKEN"]
+            person_urn = os.environ["LINKEDIN_PERSON_URN"]
+            slides = generate_slide_content(post, api_key)
+            pdf_bytes = create_carousel_pdf(slides, "Saicharan Gundlapally")
+            publish_carousel(pdf_bytes, post[:200], access_token, person_urn)
+            clear_pending_post(post_id)
+            send_whatsapp_message("Carousel published to LinkedIn!")
+            return func.HttpResponse("Carousel published!", status_code=200)
+        except Exception as e:
+            logging.error(f"Carousel failed, falling back to text post: {e}")
+            from shared.linkedin_client import publish_post
+            publish_post(post)
+            clear_pending_post(post_id)
+            send_whatsapp_message("Post published to LinkedIn!")
+            return func.HttpResponse("Post published!", status_code=200)
     elif action == "skip":
         clear_pending_post(post_id)
         send_whatsapp_message("Post skipped for today.")

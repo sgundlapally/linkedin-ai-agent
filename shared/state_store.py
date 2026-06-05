@@ -24,6 +24,14 @@ def get_pending_post(post_id: str):
     try:
         blob = _get_blob_client(f"pending_posts/{post_id}.json")
         data = json.loads(blob.download_blob().readall())
+        from datetime import timezone
+        created = datetime.fromisoformat(data["created"])
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - created).total_seconds()
+        if age > 86400:
+            blob.delete_blob()
+            return None
         return data["text"]
     except Exception:
         return None
