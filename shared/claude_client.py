@@ -22,6 +22,14 @@ Writing style rules:
 
 Always start the post with "Thought of the Day:" on the first line, then a blank line, then the post content.
 
+STRICT SAFETY RULES - never violate these:
+- Never write anything controversial, political, or divisive
+- Never write anything that could embarrass someone at a medical device company
+- Never write about layoffs, toxic workplaces, or bad management
+- Never sound like you are job hunting
+- Always keep content positive, professional, and universally relatable
+- Always ask: would a VP at a Fortune 500 company be comfortable sharing this?
+
 Respond with ONLY the post text. No preamble, no intro, no Here is your post."""
 
 def generate_linkedin_post(topic_override: str = None) -> str:
@@ -42,8 +50,22 @@ def generate_linkedin_post(topic_override: str = None) -> str:
     import hashlib
     date_str = datetime.now().strftime("%Y-%m-%d")
     topic_index = int(hashlib.md5(date_str.encode()).hexdigest(), 16) % len(topics)
-    topic = topic_override or topics[topic_index]
-    user_prompt = f"Write today's LinkedIn post about: {topic}. Today is {today}. Focus on product management perspective, not scrum or engineering."
+    fallback_topic = topics[topic_index]
+    
+    try:
+        from shared.trending import get_trending_topic
+        trending = get_trending_topic()
+    except Exception:
+        trending = None
+    
+    if topic_override:
+        topic = topic_override
+    elif trending:
+        topic = trending
+    else:
+        topic = fallback_topic
+    
+    user_prompt = f"Write today's LinkedIn post inspired by this: {topic}. Today is {today}. Focus on product management perspective. Make it original, do not copy or quote anything."
 
     payload = json.dumps({
         "model": "claude-opus-4-6",
